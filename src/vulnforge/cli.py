@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -8,7 +9,9 @@ import yaml
 
 from vulnforge.config import load_yaml
 
-PROJECTS_FILE = Path("config/projects.yaml")
+_VULNFORGE_HOME = Path(os.getenv("VULNFORGE_HOME", Path(__file__).resolve().parents[2])).resolve()
+PROJECTS_FILE = Path(os.getenv("VULNFORGE_PROJECTS", _VULNFORGE_HOME / "config" / "projects.yaml"))
+SETTINGS_FILE = Path(os.getenv("VULNFORGE_SETTINGS", _VULNFORGE_HOME / "config" / "settings.yaml"))
 
 VALID_FIELDS = {"path", "description", "revision", "build_command", "language"}
 
@@ -110,9 +113,19 @@ def cmd_doctor(_args: argparse.Namespace) -> None:
     projects_ok = projects_file.is_file()
     checks.append(("config/projects.yaml", projects_ok, "exists" if projects_ok else "missing"))
 
-    settings_file = Path("config/settings.yaml")
-    settings_ok = settings_file.is_file()
-    checks.append(("config/settings.yaml", settings_ok, "exists" if settings_ok else "missing"))
+    settings_file = SETTINGS_FILE
+    if not settings_file.is_file():
+        settings_file.parent.mkdir(parents=True, exist_ok=True)
+        template = Path(__file__).resolve().parents[2] / "config" / "settings.yaml"
+        if not template.is_file():
+            raise RuntimeError(
+                f"Bundled settings template not found at {template}. "
+                "Set VULNFORGE_HOME to the VulnForge package root."
+            )
+        settings_file.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+        checks.append(("config/settings.yaml", True, "created from bundled template"))
+    else:
+        checks.append(("config/settings.yaml", True, "exists"))
 
     if projects_ok:
         data = load_yaml(projects_file)
